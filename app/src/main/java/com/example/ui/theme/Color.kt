@@ -5,9 +5,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.material3.MaterialTheme
 
-val MedicalBlue = Color(0xFF0F52BA)      // Premium Royal Sapphire Medical Blue
+val MedicalBlue = Color(0xFF2B8B75)      // Teal green
 val MedicalGreen = Color(0xFF0D9488)     // Teal Green clinical accent (very modern and comforting)
-val SoftBlueBg = Color(0xFFF0F7FF)       // Incredibly soft pastel blue context background
+val SoftBlueBg = Color(0xFFF2F8F6)       // Very pale mint/teal background
 val LightYellow = Color(0xFFFFB020)      // High contrast warning/star yellow
 
 val DarkNavy: Color

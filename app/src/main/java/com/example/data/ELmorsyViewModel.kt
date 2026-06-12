@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.isActive
 import com.example.connectivity.SupabaseClient
 import com.example.connectivity.SupabaseBooking
 import android.util.Log
@@ -48,6 +49,32 @@ class ELmorsyViewModel(application: Application) : AndroidViewModel(application)
     private val db = AppDatabase.getDatabase(application)
     private val repository = BookingRepository(db.bookingDao())
     private val notificationHelper = LocalNotificationHelper(application)
+
+    // --- Admin Dashboard State ---
+    private val _nurseRequests = MutableStateFlow<List<com.example.connectivity.SupabaseNurseRequest>>(emptyList())
+    val nurseRequests = _nurseRequests.asStateFlow()
+
+    private val _appSettings = MutableStateFlow<Map<String, String>>(emptyMap())
+    val appSettings = _appSettings.asStateFlow()
+
+    private val _developerProfile = MutableStateFlow<com.example.connectivity.DeveloperProfile?>(null)
+    val developerProfile = _developerProfile.asStateFlow()
+
+    private val _appSliders = MutableStateFlow<List<com.example.connectivity.AppSlider>>(emptyList())
+    val appSliders = _appSliders.asStateFlow()
+
+    private val _allProfiles = MutableStateFlow<List<com.example.connectivity.SupabaseProfile>>(emptyList())
+    val allProfiles = _allProfiles.asStateFlow()
+
+    private val _chatbotSystemPrompt = MutableStateFlow("أنت مساعد طبي ذكي من معاك كير...")
+    val chatbotSystemPrompt = _chatbotSystemPrompt.asStateFlow()
+
+    private val _chatbotEnabled = MutableStateFlow(true)
+    val chatbotEnabled = _chatbotEnabled.asStateFlow()
+
+    // Dashboard Statistics flows
+    private val _dashboardBookings = MutableStateFlow<List<com.example.connectivity.SupabaseBooking>>(emptyList())
+    val dashboardBookings = _dashboardBookings.asStateFlow()
 
     val servicesFlow: StateFlow<List<MedicalService>> = db.serviceDao().getAllServices()
         .map { list -> list.map { MedicalService(it.id, it.title, it.description, it.longDescription, it.basePrice, it.duration, it.iconName, it.imageUrl) } }
@@ -592,90 +619,13 @@ class ELmorsyViewModel(application: Application) : AndroidViewModel(application)
         )
 
     init {
-        // Pre-initialize sample data if needed, or defaults
-        _bookingDate.value = AppData.availableDates.first()
-        _bookingTimeSlot.value = AppData.timeSlots.first()
-        
+        // Start continuous background polling for data sync
         viewModelScope.launch {
-            val allServices = db.serviceDao().getAllServices().first()
-            if (allServices.isEmpty()) {
-                db.serviceDao().insertAll(AppData.services.map { ServiceEntity(it.id, it.title, it.description, it.longDescription, it.basePrice, it.duration, it.iconName, it.imageUrl) })
-            }
-            val allNurses = db.nurseDao().getAllNurses().first()
-            if (allNurses.isEmpty()) {
-                db.nurseDao().insertAll(AppData.nurses.map { NurseEntity(it.id, it.name, it.rating, it.ratingCount, it.experienceYears, it.pricePerVisit, it.gender, it.completedVisits, it.phone, it.hospitalAffiliation, it.lat, it.lng, it.homeDistrict) })
-            }
-            val allDepts = db.departmentDao().getAllDepartments().first()
-            if (allDepts.isEmpty()) {
-                db.departmentDao().insertAll(listOf(
-                    DepartmentEntity("dept_1", "قسم التمريض المنزلي ورعاية المسنين 🩺", "رعاية تمريضية متخصصة متكاملة ومتابعة العلامات الحيوية وصحة كبار السن بالمنزل", "nursing,elderly_care"),
-                    DepartmentEntity("dept_2", "قسم الحقن السريعة وتركيب المحاليل الوريدية 💉", "إعطاء كافة الحقن العضلية وتحت الجلد وتركيب الكانيولا الوريدية بأمان طبي كامل", "injections"),
-                    DepartmentEntity("dept_3", "قسم الغيار الجراحي ومتابعة علاج الجروح 🩹", "تطهير وعناية معقمة للجروح بعد العمليات، علاج قرح الفراش والقدم السكري بمهارة", "wounds"),
-                    DepartmentEntity("dept_4", "قسم جلسات التأهيل الطبي والعلاج الطبيعي 🧘‍♂️", "تأهيل ما بعد الإصابات والجلطات وجلسات متخصصة لتحسين الحركة وتخفيف الألم", "physiotherapy"),
-                    DepartmentEntity("dept_5", "قسم كشف الأطباء والزيارات المنزلية 👨‍⚕️", "كشف طبي سريري كامل وتوصيف بروتوكول الأدوية والمتابعة داخل منزلك دون عناء", "doctor_visit")
-                ))
+            while (isActive) {
+                fetchServicesAndNursesFromSupabase()
+                delay(15000) // Poll every 15 seconds
             }
         }
-
-        // Pre-populate digital health records
-        _medicalDocuments.value = listOf(
-            MedicalDocument("doc_1", "روشتة الرعاية الأخيرة للمريض.pdf", "١٥ مايو ٢٠٢٦", "٢.٤ ميجابايت"),
-            MedicalDocument("doc_2", "تحاليل السكر التراكمي وصورة الدم.png", "٠٨ مايو ٢٠٢٦", "١.٨ ميجابايت"),
-            MedicalDocument("doc_3", "تخطيط القلب الكهربائي الشامل.pdf", "٢٠ أبريل ٢٠٢٦", "٣.١ ميجابايت")
-        )
-
-        // Pre-populate medicine timers
-        _medicationReminders.value = listOf(
-            MedicationReminder("rem_1", "كونكور للضغط 5 ملجم", "قرص واحد بعد الإفطار", "٠٩:٠٠ ص", false),
-            MedicationReminder("rem_2", "جلوكوفاج للسكر 850 ملجم", "قرص كامل بعد الغداء", "٠٢:٣٠ م", false),
-            MedicationReminder("rem_3", "أنسولين لانتوس", "١٢ وحدة تحت الجلد في الفخذ", "١٠:١٥ م", false)
-        )
-
-        // Pre-populate health vital logs
-        _vitalLogs.value = listOf(
-            VitalLog("vl_1", "HEART", "٧٦ ن/د", "٣ يونيو ٢٠٢٦", "نبض قلب مريح صامت"),
-            VitalLog("vl_2", "PRESSURE", "١٢٠ / ٨٠", "٢ يونيو ٢٠٢٦", "ضغط مثالي ومستقر"),
-            VitalLog("vl_3", "SUGAR", "١١٥ ملجم/دسل", "٢ يونيو ٢٠٢٦", "قياس سكر تراكمي معقول صائم"),
-            VitalLog("vl_4", "HEART", "٨٢ ن/د", "٣١ مايو ٢٠٢٦", "بعد تمرين مشي خفيف"),
-            VitalLog("vl_5", "PRESSURE", "١٣٢ / ٨٤", "٢٨ مايو ٢٠٢٦", "ارتفاع طفيف مؤقت")
-        )
-
-        // Pre-populate wallet transaction history
-        _walletTransactions.value = listOf(
-            WalletTransaction("tx_1", "شحن المحفظة عبر فوري", 500.0, true, "٠٣ يونيو ٢٠٢٦", "💸"),
-            WalletTransaction("tx_2", "حجز خدمة غيار جروح معقم", 180.0, false, "٢٨ مايو ٢٠٢٦", "🩺"),
-            WalletTransaction("tx_3", "شحن المحفظة عبر فودافون كاش", 700.0, true, "١٥ مايو ٢٠٢٦", "📱")
-        )
-
-        // Load rich baseline mock notifications
-        _notifications.value = listOf(
-            InAppNotification(
-                id = "n_1",
-                title = "تم تفعيل ملفك الصحي الرقمي الشامل الموحد 🩺",
-                description = "مرحباً بك في تطبيق معاك كير لخدمات الرعاية المنزلية الحديثة. تم تعقيم وتعميم بياناتك الصحية بكافة المستشفيات الشريكة وسجلات الأطباء المعتمدين للمتابعة الطبية الآمنة.",
-                time = "منذ ساعة",
-                type = "CONFIRMATION",
-                isRead = false
-            ),
-            InAppNotification(
-                id = "n_2",
-                title = "تذكير طبي مهم لجرعات المريض ⏰",
-                description = "تنبيه لجدول المريض: تذكير بموعد حقن فيتامين B12 المسجل غداً في تمام الساعة ١٠:٠٠ صباحاً تحت إشراف ممرض معاك.",
-                time = "منذ ٣ ساعات",
-                type = "ALERT",
-                isRead = false
-            ),
-            InAppNotification(
-                id = "n_3",
-                title = "طلب تعديل عنوان الزيارة المنزلية بنجاح 🏠",
-                description = "تمت الموافقة والملاحظة على نقل تفاصيل عنوان تقديم الخدمة للمربع الصحي الجديد بمنطقة التجمع الخامس بسلام وأمان.",
-                time = "منذ يومين",
-                type = "UPDATE",
-                isRead = true
-            )
-        )
-        
-        fetchServicesAndNursesFromSupabase()
     }
 
     fun markAllNotificationsAsRead() {
@@ -1352,8 +1302,170 @@ class ELmorsyViewModel(application: Application) : AndroidViewModel(application)
                         })
                     }
                 }
+
+                // Fetch admin dashboard data if user is ADMIN
+                if (_userRole.value == "ADMIN") {
+                    fetchAdminDashboardData()
+                }
+
             } catch (e: Exception) {
                 Log.e("SupabaseSync", "Error fetching services/nurses", e)
+            }
+        }
+    }
+
+    private fun fetchAdminDashboardData() {
+        viewModelScope.launch {
+            if (!com.example.connectivity.SupabaseClient.isConfigured()) return@launch
+            try {
+                val apiKey = com.example.connectivity.SupabaseClient.getSupabaseKey()
+                val authHeader = "Bearer $apiKey"
+                
+                // Fetch Nurse Requests
+                val requestsRes = com.example.connectivity.SupabaseClient.service.getNurseRequests(apiKey, authHeader)
+                if (requestsRes.isSuccessful) {
+                    _nurseRequests.value = requestsRes.body() ?: emptyList()
+                }
+
+                // Fetch App Settings
+                val settingsRes = com.example.connectivity.SupabaseClient.service.getAllSettings(apiKey, authHeader)
+                if (settingsRes.isSuccessful) {
+                    val settingsList = settingsRes.body() ?: emptyList()
+                    val settingsMap = settingsList.associate { it.key to it.value }
+                    _appSettings.value = settingsMap
+                    if (settingsMap.containsKey("chatbot_system_prompt")) {
+                        _chatbotSystemPrompt.value = settingsMap["chatbot_system_prompt"] ?: "أنت مساعد طبي ذكي من معاك كير..."
+                    }
+                    if (settingsMap.containsKey("chatbot_enabled")) {
+                        _chatbotEnabled.value = settingsMap["chatbot_enabled"] == "true"
+                    }
+                }
+
+                // Fetch Developer Profile
+                val devProfileRes = com.example.connectivity.SupabaseClient.service.getDeveloperProfile(apiKey, authHeader)
+                if (devProfileRes.isSuccessful) {
+                    _developerProfile.value = devProfileRes.body()?.firstOrNull()
+                }
+
+                // Fetch App Sliders
+                val slidersRes = com.example.connectivity.SupabaseClient.service.getAppSliders(apiKey, authHeader)
+                if (slidersRes.isSuccessful) {
+                    _appSliders.value = slidersRes.body() ?: emptyList()
+                }
+
+                // Fetch Profiles
+                val profilesRes = com.example.connectivity.SupabaseClient.service.getAllProfiles(apiKey, authHeader)
+                if (profilesRes.isSuccessful) {
+                    _allProfiles.value = profilesRes.body() ?: emptyList()
+                }
+
+                // Fetch All Bookings
+                val bookingsRes = com.example.connectivity.SupabaseClient.service.getBookingsByStatus(apiKey, authHeader, "")
+                if (bookingsRes.isSuccessful) {
+                    _dashboardBookings.value = bookingsRes.body() ?: emptyList()
+                }
+            } catch (e: Exception) {
+                Log.e("SupabaseSync", "Error fetching admin data", e)
+            }
+        }
+    }
+
+    fun updateChatbotSystemPrompt(prompt: String) {
+        _chatbotSystemPrompt.value = prompt
+        viewModelScope.launch {
+            if (!com.example.connectivity.SupabaseClient.isConfigured()) return@launch
+            try {
+                val apiKey = com.example.connectivity.SupabaseClient.getSupabaseKey()
+                val authHeader = "Bearer $apiKey"
+                val updateMap = mapOf("value" to prompt)
+                com.example.connectivity.SupabaseClient.service.updateSetting(apiKey, authHeader, "eq.chatbot_system_prompt", updateMap)
+            } catch (e: Exception) {
+                Log.e("SupabaseSync", "Error updating setting", e)
+            }
+        }
+    }
+
+    fun updateChatbotEnabled(enabled: Boolean) {
+        _chatbotEnabled.value = enabled
+        viewModelScope.launch {
+            if (!com.example.connectivity.SupabaseClient.isConfigured()) return@launch
+            try {
+                val apiKey = com.example.connectivity.SupabaseClient.getSupabaseKey()
+                val authHeader = "Bearer $apiKey"
+                val updateMap = mapOf("value" to enabled.toString())
+                com.example.connectivity.SupabaseClient.service.updateSetting(apiKey, authHeader, "eq.chatbot_enabled", updateMap)
+            } catch (e: Exception) {
+                Log.e("SupabaseSync", "Error updating chatbot enabled", e)
+            }
+        }
+    }
+
+    fun approveNurseRequest(request: com.example.connectivity.SupabaseNurseRequest) {
+        viewModelScope.launch {
+            if (!com.example.connectivity.SupabaseClient.isConfigured()) return@launch
+            try {
+                val apiKey = com.example.connectivity.SupabaseClient.getSupabaseKey()
+                val authHeader = "Bearer $apiKey"
+                
+                // Insert into nurses
+                val id = request.id ?: java.util.UUID.randomUUID().toString()
+                val newNurse = com.example.connectivity.SupabaseNurse(
+                    id = id,
+                    name = request.name,
+                    rating = 5.0,
+                    ratingCount = 0,
+                    experienceYears = request.experienceYears,
+                    pricePerVisit = 200.0,
+                    gender = request.gender,
+                    completedVisits = 0,
+                    phone = request.phone,
+                    hospitalAffiliation = request.hospitalAffiliation,
+                    lat = 30.0444,
+                    lng = 31.2357,
+                    homeDistrict = request.homeDistrict,
+                    status = "ACTIVE"
+                )
+                val insertRes = com.example.connectivity.SupabaseClient.service.insertNurse(apiKey, authHeader, newNurse)
+                
+                if (insertRes.isSuccessful) {
+                    // Update request status
+                    com.example.connectivity.SupabaseClient.service.updateNurseRequest(
+                        apiKey, authHeader, "eq.${request.id}", mapOf("status" to "APPROVED")
+                    )
+                    fetchAdminDashboardData() // Refresh
+                }
+            } catch (e: Exception) {
+                Log.e("SupabaseSync", "Error approving nurse", e)
+            }
+        }
+    }
+
+    fun rejectNurseRequest(request: com.example.connectivity.SupabaseNurseRequest) {
+        viewModelScope.launch {
+            if (!com.example.connectivity.SupabaseClient.isConfigured()) return@launch
+            try {
+                val apiKey = com.example.connectivity.SupabaseClient.getSupabaseKey()
+                val authHeader = "Bearer $apiKey"
+                com.example.connectivity.SupabaseClient.service.updateNurseRequest(
+                    apiKey, authHeader, "eq.${request.id}", mapOf("status" to "REJECTED")
+                )
+                fetchAdminDashboardData() // Refresh
+            } catch (e: Exception) {
+                Log.e("SupabaseSync", "Error rejecting nurse", e)
+            }
+        }
+    }
+
+    fun updateServiceInSupabase(serviceId: String, updates: Map<String, String>) {
+        viewModelScope.launch {
+            if (!com.example.connectivity.SupabaseClient.isConfigured()) return@launch
+            try {
+                val apiKey = com.example.connectivity.SupabaseClient.getSupabaseKey()
+                val authHeader = "Bearer $apiKey"
+                com.example.connectivity.SupabaseClient.service.updateService(apiKey, authHeader, "eq.$serviceId", updates)
+                fetchServicesAndNursesFromSupabase() // Refresh Room + State
+            } catch (e: Exception) {
+                Log.e("SupabaseSync", "Error updating service", e)
             }
         }
     }
@@ -1405,12 +1517,62 @@ class ELmorsyViewModel(application: Application) : AndroidViewModel(application)
     fun deleteService(service: MedicalService) {
         viewModelScope.launch {
             db.serviceDao().deleteService(service.id)
+            if (SupabaseClient.isConfigured()) {
+                val apiKey = SupabaseClient.getSupabaseKey()
+                val authHeader = "Bearer $apiKey"
+                try {
+                    SupabaseClient.service.deleteService(apiKey, authHeader, "eq.${service.id}")
+                } catch (e: Exception) {
+                    Log.e("SupabaseSync", "Error deleting service", e)
+                }
+            }
         }
     }
 
     fun deleteNurse(nurse: Nurse) {
         viewModelScope.launch {
             db.nurseDao().deleteNurse(nurse.id)
+            if (SupabaseClient.isConfigured()) {
+                val apiKey = SupabaseClient.getSupabaseKey()
+                val authHeader = "Bearer $apiKey"
+                try {
+                    SupabaseClient.service.deleteNurse(apiKey, authHeader, "eq.${nurse.id}")
+                } catch (e: Exception) {
+                    Log.e("SupabaseSync", "Error deleting nurse", e)
+                }
+            }
+        }
+    }
+
+    fun deleteDepartment(dept: DepartmentEntity) {
+        viewModelScope.launch {
+            db.departmentDao().deleteDepartment(dept.id)
+            if (SupabaseClient.isConfigured()) {
+                val apiKey = SupabaseClient.getSupabaseKey()
+                val authHeader = "Bearer $apiKey"
+                try {
+                    SupabaseClient.service.deleteDepartment(apiKey, authHeader, "eq.${dept.id}")
+                } catch (e: Exception) {
+                    Log.e("SupabaseSync", "Error deleting department", e)
+                }
+            }
+        }
+    }
+
+    fun updateDepartment(deptId: String, title: String, description: String, serviceIdsText: String) {
+        viewModelScope.launch {
+            val updated = DepartmentEntity(deptId, title, description, serviceIdsText)
+            db.departmentDao().insertDepartment(updated)
+            if (SupabaseClient.isConfigured()) {
+                val apiKey = SupabaseClient.getSupabaseKey()
+                val authHeader = "Bearer $apiKey"
+                try {
+                    val apiDept = com.example.connectivity.SupabaseDepartment(deptId, title, description, serviceIdsText)
+                    SupabaseClient.service.updateDepartment(apiKey, authHeader, "eq.$deptId", apiDept)
+                } catch (e: Exception) {
+                    Log.e("SupabaseSync", "Error updating department", e)
+                }
+            }
         }
     }
 

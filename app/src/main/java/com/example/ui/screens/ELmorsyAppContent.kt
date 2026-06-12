@@ -56,6 +56,17 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.google.maps.android.compose.GoogleMap
+import com.google.maps.android.compose.Marker
+import com.google.maps.android.compose.MarkerState
+import com.google.maps.android.compose.Polyline
+import com.google.maps.android.compose.CameraPositionState
+import com.google.maps.android.compose.MapProperties
+import com.google.maps.android.compose.MapUiSettings
+import com.google.maps.android.compose.rememberCameraPositionState
+import com.google.android.gms.maps.model.CameraPosition
+import com.google.android.gms.maps.model.LatLng
+import com.google.android.gms.maps.CameraUpdateFactory
 import com.example.data.*
 import com.example.ui.theme.*
 import com.example.ui.components.AddressSelectionMap
@@ -210,142 +221,122 @@ fun ELmorsyBottomBar(
     onNavigate: (String) -> Unit,
     notificationsCount: Int
 ) {
-    val isDark = MaterialTheme.colorScheme.background == DarkBackground
-
-    val currentSelectedIndex = when (currentScreen) {
-        "home" -> 0
-        "notifications" -> 1
-        "booking_history" -> 2
-        "profile" -> 3
-        else -> 0
-    }
-
     val tabs = listOf(
-        TabItem("home", "الرئيسية", Icons.Default.Home),
-        TabItem("notifications", "التنبيهات", Icons.Default.Notifications, badgeCount = notificationsCount),
+        TabItem("doctors", "الخدمات", Icons.Default.MedicalServices),
         TabItem("booking_history", "حجوزاتي", Icons.Default.EventNote),
-        TabItem("profile", "الملف الطبي", Icons.Default.Person)
+        TabItem("home", "الرئيسية", Icons.Default.Home),
+        TabItem("notifications", "الرسائل", Icons.Default.ChatBubbleOutline, badgeCount = notificationsCount),
+        TabItem("profile", "المزيد", Icons.Default.GridView)
     )
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp)
-            .height(64.dp)
-            .testTag("redesigned_bottom_nav_bar")
+            .padding(horizontal = 24.dp)
+            .padding(bottom = 16.dp, top = 26.dp),
+        contentAlignment = Alignment.BottomCenter
     ) {
-        Card(
-            modifier = Modifier.fillMaxSize(),
-            shape = RoundedCornerShape(26.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = if (isDark) Color(0xFF0F172A).copy(alpha = 0.92f) else Color.White.copy(alpha = 0.92f)
-            ),
-            elevation = CardDefaults.cardElevation(defaultElevation = 12.dp),
-            border = BorderStroke(1.dp, if (isDark) Color(0xFF1E293B) else Color(0xFFE2E8F0))
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(72.dp),
+            color = Color.White,
+            shape = RoundedCornerShape(24.dp),
+            shadowElevation = 12.dp
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 tabs.forEachIndexed { idx, tab ->
-                    val isActive = idx == currentSelectedIndex
-                    
-                    // Animate the background color of the tab pill
-                    val pillBgColor by animateColorAsState(
-                        targetValue = if (isActive) {
-                            MedicalBlue.copy(alpha = 0.12f)
-                        } else {
-                            Color.Transparent
-                        },
-                        animationSpec = tween(durationMillis = 250),
-                        label = "pill_bg_anim"
-                    )
-
-                    // Animate the content color (icon + text)
-                    val contentColor by animateColorAsState(
-                        targetValue = if (isActive) {
-                            MedicalBlue
-                        } else {
-                            if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B)
-                        },
-                        animationSpec = tween(durationMillis = 250),
-                        label = "pill_content_anim"
-                    )
+                    val reallyActive = when(idx) {
+                        0 -> currentScreen == "service_details" || currentScreen == "doctors"
+                        1 -> currentScreen == "booking_history"
+                        2 -> currentScreen == "home"
+                        3 -> currentScreen == "notifications" || currentScreen == "messages"
+                        4 -> currentScreen == "profile" || currentScreen == "more"
+                        else -> false
+                    }
 
                     Box(
                         modifier = Modifier
-                            .weight(if (isActive) 1.5f else 1f, fill = true)
+                            .weight(1f)
                             .fillMaxHeight()
-                            .padding(vertical = 4.dp, horizontal = 2.dp)
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(pillBgColor)
-                            .clickable {
-                                if (currentScreen != tab.route) {
-                                    onNavigate(tab.route)
-                                }
-                            },
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { onNavigate(tab.route) },
                         contentAlignment = Alignment.Center
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
-                            modifier = Modifier.padding(horizontal = 8.dp)
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                            modifier = Modifier.padding(vertical = 8.dp)
                         ) {
-                            // Icon and Badge inside
-                            BadgedBox(
-                                badge = {
-                                    if (tab.badgeCount > 0) {
-                                        Badge(
-                                            containerColor = Color(0xFFEF4444),
-                                            contentColor = Color.White,
-                                            modifier = Modifier.offset(x = 2.dp, y = (-2).dp)
-                                        ) {
-                                            Text(
-                                                text = "${tab.badgeCount}",
-                                                fontSize = 8.sp,
-                                                fontWeight = FontWeight.Bold
-                                            )
+                            if (idx == 2) {
+                                Box(
+                                    modifier = Modifier
+                                        .padding(bottom = 4.dp)
+                                        .background(
+                                            brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                                                colors = listOf(Color(0xFF60A5FA), MedicalBlue)
+                                            ), 
+                                            shape = CircleShape
+                                        )
+                                        .padding(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = tab.icon,
+                                        contentDescription = tab.title,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .padding(bottom = 4.dp)
+                                        .background(
+                                            color = if (reallyActive) MedicalBlue.copy(alpha = 0.15f) else Color.Transparent,
+                                            shape = RoundedCornerShape(12.dp)
+                                        )
+                                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                                ) {
+                                    BadgedBox(
+                                        badge = {
+                                            if (tab.badgeCount > 0) {
+                                                Badge(
+                                                    containerColor = Color(0xFFEF4444),
+                                                    contentColor = Color.White,
+                                                    modifier = Modifier.offset(x = 4.dp, y = (-2).dp)
+                                                ) {
+                                                    Text("${tab.badgeCount}", fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                                                }
+                                            }
                                         }
+                                    ) {
+                                        Icon(
+                                            imageVector = tab.icon,
+                                            contentDescription = tab.title,
+                                            tint = if (reallyActive) MedicalBlue else BodyGray.copy(alpha = 0.6f),
+                                            modifier = Modifier.size(24.dp)
+                                        )
                                     }
                                 }
-                            ) {
-                                Icon(
-                                    imageVector = tab.icon,
-                                    contentDescription = tab.title,
-                                    tint = contentColor,
-                                    modifier = Modifier.size(22.dp)
-                                )
                             }
-
-                            // Dynamic smooth sliding animated visibility for label
-                            AnimatedVisibility(
-                                visible = isActive,
-                                enter = expandHorizontally(
-                                    expandFrom = Alignment.Start,
-                                    animationSpec = spring(
-                                        dampingRatio = 0.75f,
-                                        stiffness = Spring.StiffnessMediumLow
-                                    )
-                                ) + fadeIn(animationSpec = tween(150)),
-                                exit = shrinkHorizontally(
-                                    shrinkTowards = Alignment.Start,
-                                    animationSpec = tween(150)
-                                ) + fadeOut(animationSpec = tween(100))
+                            
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = reallyActive || idx == 2,
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = tab.title,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = contentColor,
-                                        maxLines = 1
-                                    )
-                                }
+                                Text(
+                                    text = tab.title,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (idx == 2) MedicalBlue else (if (reallyActive) MedicalBlue else BodyGray)
+                                )
                             }
                         }
                     }
@@ -3002,9 +2993,15 @@ fun HomeScreen(
     animatedVisibilityScope: AnimatedVisibilityScope? = null
 ) {
     val role by viewModel.userRole.collectAsState()
+    
+    // Refresh data whenever the home screen is displayed
+    LaunchedEffect(Unit) {
+        viewModel.fetchServicesAndNursesFromSupabase()
+    }
+    
     when (role) {
         "NURSE" -> NurseDashboardScreen(viewModel)
-        "ADMIN" -> AdminDashboardScreen(viewModel)
+        "ADMIN" -> AdminDashboardScreenV2(viewModel)
         else -> PatientHomeScreen(viewModel, sharedTransitionScope, animatedVisibilityScope)
     }
 }
@@ -3022,16 +3019,30 @@ fun PatientHomeScreen(
     val servicesList by viewModel.servicesFlow.collectAsState()
     val departmentsList by viewModel.departmentsFlow.collectAsState()
     
+    val developerProfile by viewModel.developerProfile.collectAsState()
+    val appSliders by viewModel.appSliders.collectAsState()
+
+    val devName = developerProfile?.name ?: "د. محمد صبحي"
+    val devTitle = developerProfile?.title ?: "رسالة المطور"
+    val devMessage = developerProfile?.message ?: "مُطوّر التطبيق والمشرف التقني. يسعدني تقديم هذه المنصة لتسهيل وصولكم لخدمات الرعاية الموثوقة."
+    val devImageUrl = developerProfile?.imageUrl ?: ""
+    
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("الكل") }
     
     // Auto-carousel slide index
     var carouselIndex by remember { mutableStateOf(0) }
-    val carouselSlides = listOf(
-        Pair("معاك للغيار والتمريض المضمون", "نوفر كوادراً طبية مرخصة وجاهزة لخدمتك الفورية بالمنزل على مدار الساعة بكل أمان."),
-        Pair("رعاية كبار السن وحالات النقاهة", "مرافقون صحيون مؤهلون ومخصصون لتلبية جميع الاحتياجات اليومية والطبية بابتسامة."),
-        Pair("خصم مخصص وحصري ٢٠% اليوم", "استخدم كود MA3AK20 عند حجز زيارة تمريضية أو جلسة علاج طبيعي أولى بالمنزل.")
+    class SlideData(val title: String, val desc: String, val imageRes: Int, val imageUrl: String)
+    val defaultSlides = listOf(
+        SlideData("معاك للغيار والتمريض المضمون", "نوفر كوادراً طبية مرخصة وجاهزة لخدمتك الفورية بالمنزل على مدار الساعة بكل أمان.", com.example.R.drawable.banner_nurse_1781237049978, ""),
+        SlideData("رعاية كبار السن وحالات النقاهة", "مرافقون صحيون مؤهلون ومخصصون لتلبية جميع الاحتياجات اليومية والطبية بابتسامة.", com.example.R.drawable.banner_therapy_1781237066814, ""),
+        SlideData("خصم مخصص وحصري ٢٠% اليوم", "استخدم كود MA3AK20 عند حجز زيارة تمريضية أو جلسة علاج طبيعي أولى بالمنزل.", com.example.R.drawable.banner_discount_1781237082668, "")
     )
+    val carouselSlides = if (appSliders.isNotEmpty()) {
+        appSliders.map { SlideData(it.title, it.description, com.example.R.drawable.banner_nurse_1781237049978, it.imageUrl ?: "") }
+    } else {
+        defaultSlides
+    }
 
     // Dynamic filtering based on search query AND category selection
     val filteredServices = servicesList.filter { service ->
@@ -3074,114 +3085,186 @@ fun PatientHomeScreen(
                 .background(MaterialTheme.colorScheme.background)
                 .padding(innerPadding)
         ) {
-            // Hero Header Region with curved bottom
-            Box(
+            // Hero Header and Top Section
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp))
-                    .background(
-                        brush = Brush.verticalGradient(
-                            listOf(MedicalBlue, MedicalBlue.copy(alpha = 0.88f))
-                        )
-                    )
-                    .statusBarsPadding()
                     .padding(horizontal = 20.dp, vertical = 20.dp)
+                    .statusBarsPadding()
             ) {
-                Column {
-                    // Profile + Location Row
+                // Profile + Welcome Row (White Background Area)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        // Image Avatar
+                        Image(
+                            painter = painterResource(id = com.example.R.drawable.dramatic_portrait_1780966896428),
+                            contentDescription = "Profile Picture",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = "مرحبا بعودتك",
+                                fontSize = 12.sp,
+                                color = BodyGray
+                            )
+                            Text(
+                                text = userName.ifBlank { "المستخدم" },
+                                fontSize = 17.sp,
+                                color = DarkNavy,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .background(Color.White.copy(alpha = 0.22f), CircleShape)
-                                    .border(1.5.dp, Color.White.copy(alpha = 0.6f), CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = if (userName.isNotEmpty()) userName.take(1) else "ع",
-                                    color = Color.White,
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
-                                Text(
-                                    text = "مرحباً بزيارتك 👋",
-                                    fontSize = 12.sp,
-                                    color = Color.White.copy(alpha = 0.8f)
-                                )
-                                Text(
-                                    text = userName.ifBlank { "زائر كريم" },
-                                    fontSize = 17.sp,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                        // Search Light Icon
+                        IconButton(
+                            onClick = { /* Handle Search */ },
+                            modifier = Modifier
+                                .size(38.dp)
+                                .border(1.dp, Color(0xFFF1F5F9), CircleShape)
+                        ) {
+                            Icon(
+                                Icons.Default.Search,
+                                contentDescription = "Search",
+                                tint = DarkNavy,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
 
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            // Notification Bell Icon with Badge
-                            val notifications by viewModel.notifications.collectAsState()
-                            val hasUnread = notifications.any { !it.isRead }
+                        // Notification Bell Icon with Badge
+                        val notifications by viewModel.notifications.collectAsState()
+                        val hasUnread = notifications.any { !it.isRead }
 
-                            IconButton(
-                                onClick = { viewModel.navigateTo("notifications") },
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .background(Color.White.copy(alpha = 0.18f), CircleShape)
-                            ) {
-                                Box(contentAlignment = Alignment.TopEnd) {
-                                    Icon(
-                                        Icons.Default.Notifications,
-                                        contentDescription = "التنبيهات",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(20.dp)
+                        IconButton(
+                            onClick = { viewModel.navigateTo("notifications") },
+                            modifier = Modifier
+                                .size(38.dp)
+                                .border(1.dp, Color(0xFFF1F5F9), CircleShape)
+                        ) {
+                            Box(contentAlignment = Alignment.TopEnd) {
+                                Icon(
+                                    Icons.Default.NotificationsNone,
+                                    contentDescription = "Notifications",
+                                    tint = DarkNavy,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                if (hasUnread) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .background(Color(0xFFEF4444), CircleShape)
                                     )
-                                    if (hasUnread) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(8.dp)
-                                                .background(Color(0xFFEF4444), CircleShape)
-                                        )
-                                    }
                                 }
                             }
                         }
                     }
+                }
 
-                    Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(24.dp))
 
-                    // Interactive Search Bar
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
+                // Header Welcome Text
+                Text(
+                    text = "كيف يمكننا\nمساعدتك اليوم؟",
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Black,
+                    color = DarkNavy,
+                    lineHeight = 32.sp
+                )
+                
+                Spacer(modifier = Modifier.height(20.dp))
+
+                // Developer Intro Card
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(130.dp)
+                        .shadow(8.dp, RoundedCornerShape(20.dp), ambientColor = MedicalBlue.copy(alpha = 0.5f)),
+                    shape = RoundedCornerShape(20.dp)
+                ) {
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .shadow(2.dp, RoundedCornerShape(14.dp))
-                            .testTag("search_bar"),
-                        placeholder = { Text("ابحث عن خدمة ممرض، حقنة، غيار جروح...", color = BodyGray.copy(alpha = 0.7f), fontSize = 14.sp) },
-                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = MedicalBlue) },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = Color.White,
-                            unfocusedContainerColor = Color.White,
-                            disabledContainerColor = Color.White,
-                            focusedBorderColor = Color.Transparent,
-                            unfocusedBorderColor = Color.Transparent
-                        ),
-                        shape = RoundedCornerShape(14.dp),
-                        singleLine = true
-                    )
+                            .fillMaxSize()
+                            .background(
+                                Brush.horizontalGradient(
+                                    colors = listOf(MedicalBlue, Color(0xFF1E40AF))
+                                )
+                            )
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (devImageUrl.isNotBlank()) {
+                                AsyncImage(
+                                    model = devImageUrl,
+                                    contentDescription = "Developer Picture",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                )
+                            } else {
+                                Image(
+                                    painter = painterResource(id = com.example.R.drawable.dramatic_portrait_1780966896428),
+                                    contentDescription = "Developer Picture",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                )
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .weight(2.2f)
+                                    .padding(horizontal = 16.dp),
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Default.Code,
+                                        contentDescription = null,
+                                        tint = Color(0xFF60A5FA),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = devTitle,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF60A5FA)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = devName,
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = Color.White
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = devMessage,
+                                    fontSize = 11.sp,
+                                    color = Color.White.copy(alpha = 0.9f),
+                                    lineHeight = 16.sp
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -3245,100 +3328,100 @@ fun PatientHomeScreen(
                 // 1. PREMIUM PROMOTION CAROUSEL WITH INTERACTIVE FLOW
                 item {
                     val slide = carouselSlides[carouselIndex]
-                    Card(
+                    val pagerState = androidx.compose.foundation.pager.rememberPagerState(pageCount = { carouselSlides.size })
+                    
+                    // Auto-scroll logic
+                    LaunchedEffect(Unit) {
+                        while(true) {
+                            kotlinx.coroutines.delay(4000)
+                            val nextPage = (pagerState.currentPage + 1) % carouselSlides.size
+                            pagerState.animateScrollToPage(nextPage)
+                        }
+                    }
+                    
+                    androidx.compose.foundation.pager.HorizontalPager(
+                        state = pagerState,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .shadow(2.dp, RoundedCornerShape(18.dp)),
-                        colors = CardDefaults.cardColors(containerColor = SoftBlueBg),
-                        shape = RoundedCornerShape(18.dp)
-                    ) {
-                        Column(
+                            .height(180.dp),
+                        pageSpacing = 12.dp
+                    ) { page ->
+                        Card(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(
-                                    brush = Brush.linearGradient(
-                                        colors = listOf(SoftBlueBg, Color.White)
-                                    )
-                                )
-                                .padding(16.dp)
+                                .fillMaxHeight()
+                                .shadow(4.dp, RoundedCornerShape(18.dp)),
+                            colors = CardDefaults.cardColors(containerColor = SoftBlueBg),
+                            shape = RoundedCornerShape(18.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Default.CheckCircle,
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                // Background Image
+                                val currentSlide = carouselSlides[page]
+                                if (currentSlide.imageUrl.isNotBlank()) {
+                                    AsyncImage(
+                                        model = currentSlide.imageUrl,
                                         contentDescription = null,
-                                        tint = MedicalGreen,
-                                        modifier = Modifier.size(18.dp)
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
                                     )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "تنويه معاك الصحي",
-                                        fontWeight = FontWeight.Bold,
-                                        color = MedicalGreen,
-                                        fontSize = 11.sp
+                                } else {
+                                    Image(
+                                        painter = painterResource(id = currentSlide.imageRes),
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
                                     )
                                 }
+                                // Gradient Overlay
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(Brush.verticalGradient(
+                                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f)),
+                                            startY = 100f
+                                        ))
+                                )
                                 
-                                // Compact Prev/Next Navigation
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .align(Alignment.BottomStart)
+                                        .padding(16.dp)
                                 ) {
-                                    IconButton(
-                                        onClick = {
-                                            carouselIndex = if (carouselIndex == 0) carouselSlides.size - 1 else carouselIndex - 1
-                                        },
-                                        modifier = Modifier.size(24.dp)
-                                    ) {
-                                        Icon(
-                                            Icons.AutoMirrored.Filled.ArrowForward, // RTL Forward is logically left arrow
-                                            contentDescription = "السابق",
-                                            tint = MedicalBlue,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
                                     Text(
-                                        text = "${carouselIndex + 1}/${carouselSlides.size}",
-                                        fontSize = 10.sp,
+                                        text = currentSlide.title,
                                         fontWeight = FontWeight.Bold,
-                                        color = BodyGray
+                                        color = Color.White,
+                                        fontSize = 16.sp
                                     )
-                                    IconButton(
-                                        onClick = {
-                                            carouselIndex = (carouselIndex + 1) % carouselSlides.size
-                                        },
-                                        modifier = Modifier.size(24.dp)
-                                    ) {
-                                        Icon(
-                                            Icons.AutoMirrored.Filled.ArrowBack, // RTL Back is logically right arrow
-                                            contentDescription = "التالي",
-                                            tint = MedicalBlue,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = currentSlide.desc,
+                                        color = Color.White.copy(alpha = 0.9f),
+                                        fontSize = 12.sp,
+                                        lineHeight = 18.sp
+                                    )
                                 }
                             }
-
-                            Spacer(modifier = Modifier.height(10.dp))
-
-                            Text(
-                                text = slide.first,
-                                fontWeight = FontWeight.Bold,
-                                color = DarkNavy,
-                                fontSize = 16.sp
-                            )
-
-                            Spacer(modifier = Modifier.height(6.dp))
-
-                            Text(
-                                text = slide.second,
-                                color = BodyGray,
-                                fontSize = 12.sp,
-                                lineHeight = 18.sp
+                        }
+                    }
+                    
+                    Spacer(modifier = Modifier.height(12.dp))
+                    
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        repeat(carouselSlides.size) { iteration ->
+                            val color = if (pagerState.currentPage == iteration) MedicalBlue else Color.LightGray
+                            val width = if (pagerState.currentPage == iteration) 24.dp else 8.dp
+                            Box(
+                                modifier = Modifier
+                                    .padding(2.dp)
+                                    .clip(CircleShape)
+                                    .background(color)
+                                    .height(8.dp)
+                                    .width(width)
                             )
                         }
                     }
@@ -3348,7 +3431,7 @@ fun PatientHomeScreen(
                 item {
                     Column {
                         Text(
-                            text = "خدمات سريعة فورية",
+                            text = "الخدمات المتاحة",
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontWeight = FontWeight.Bold,
                                 color = DarkNavy
@@ -3360,86 +3443,170 @@ fun PatientHomeScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            // Quick Button 1: Emergency Air Ambulance
+                            // Service Card 1: Home Nursing
                             Card(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clickable { showEmergencyDialog = true },
-                                colors = CardDefaults.cardColors(containerColor = Color(0xFFFEF2F2)),
+                                    .height(110.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFFEFF6FF)),
                                 shape = RoundedCornerShape(14.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    Column(
                                         modifier = Modifier
-                                            .size(34.dp)
-                                            .background(Color(0xFFFCA5A5), CircleShape),
-                                        contentAlignment = Alignment.Center
+                                            .fillMaxSize()
+                                            .padding(12.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center
                                     ) {
-                                        Icon(
-                                            Icons.Default.LocalHospital,
-                                            contentDescription = null,
-                                            tint = Color(0xFFB91C1C),
-                                            modifier = Modifier.size(18.dp)
+                                        Box(
+                                            modifier = Modifier
+                                                .size(40.dp)
+                                                .background(Color(0xFFDBEAFE), CircleShape),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                Icons.Default.MedicalServices,
+                                                contentDescription = "تمريض منزلي",
+                                                tint = MedicalBlue,
+                                                modifier = Modifier.size(24.dp)
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Text(
+                                            "تمريض منزلي",
+                                            fontWeight = FontWeight.Bold,
+                                            color = DarkNavy,
+                                            fontSize = 12.sp,
+                                            textAlign = TextAlign.Center
                                         )
                                     }
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Column {
-                                        Text(
-                                            "طلب طوارئ",
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF991B1B),
-                                            fontSize = 12.sp
+                                    // Status Indicator
+                                    Row(
+                                        modifier = Modifier
+                                            .padding(8.dp)
+                                            .align(Alignment.TopStart),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(6.dp)
+                                                .background(Color(0xFF22C55E), CircleShape)
                                         )
-                                        Text(
-                                            "تمريض فوري",
-                                            color = Color(0xFFB91C1C),
-                                            fontSize = 10.sp
-                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("متاح", fontSize = 9.sp, color = Color(0xFF166534), fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
 
-                            // Quick Button 2: AI Medical Companion Advisor
+                            // Service Card 2: Physical Therapy
                             Card(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clickable { showAiConsultationDialog = true },
+                                    .height(110.dp),
                                 colors = CardDefaults.cardColors(containerColor = Color(0xFFF0FDF4)),
                                 shape = RoundedCornerShape(14.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    Column(
                                         modifier = Modifier
-                                            .size(34.dp)
-                                            .background(Color(0xFFBBF7D0), CircleShape),
-                                        contentAlignment = Alignment.Center
+                                            .fillMaxSize()
+                                            .padding(12.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center
                                     ) {
-                                        Icon(
-                                            Icons.Default.Info,
-                                            contentDescription = null,
-                                            tint = Color(0xFF15803D),
-                                            modifier = Modifier.size(18.dp)
+                                        Box(
+                                            modifier = Modifier
+                                                .size(40.dp)
+                                                .background(Color(0xFFDCFCE7), CircleShape),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                Icons.Default.DirectionsRun,
+                                                contentDescription = "علاج طبيعي",
+                                                tint = MedicalGreen,
+                                                modifier = Modifier.size(24.dp)
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Text(
+                                            "علاج طبيعي",
+                                            fontWeight = FontWeight.Bold,
+                                            color = DarkNavy,
+                                            fontSize = 12.sp,
+                                            textAlign = TextAlign.Center
                                         )
                                     }
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Column {
+                                    // Status Indicator
+                                    Row(
+                                        modifier = Modifier
+                                            .padding(8.dp)
+                                            .align(Alignment.TopStart),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(6.dp)
+                                                .background(Color(0xFFF59E0B), CircleShape)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("مشغول", fontSize = 9.sp, color = Color(0xFFB45309), fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+
+                            // Service Card 3: Patient Monitoring
+                            Card(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(110.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF7ED)),
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(12.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(40.dp)
+                                                .background(Color(0xFFFFEDD5), CircleShape),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Favorite,
+                                                contentDescription = "مراقبة مريض",
+                                                tint = Color(0xFFF97316),
+                                                modifier = Modifier.size(24.dp)
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(8.dp))
                                         Text(
-                                            "استشارة ذكية",
+                                            "مراقبة مريض",
                                             fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF166534),
-                                            fontSize = 12.sp
+                                            color = DarkNavy,
+                                            fontSize = 12.sp,
+                                            textAlign = TextAlign.Center
                                         )
-                                        Text(
-                                            "طبيبك الذكي معاك",
-                                            color = Color(0xFF15803D),
-                                            fontSize = 10.sp
+                                    }
+                                    // Status Indicator
+                                    Row(
+                                        modifier = Modifier
+                                            .padding(8.dp)
+                                            .align(Alignment.TopStart),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(6.dp)
+                                                .background(Color(0xFF22C55E), CircleShape)
                                         )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("متاح", fontSize = 9.sp, color = Color(0xFF166534), fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
@@ -3510,17 +3677,19 @@ fun PatientHomeScreen(
                     }
 
                     departmentsList.forEach { dept ->
-                        item {
-                            val serviceIds = dept.serviceIdsText.split(",").map { it.trim() }
-                            val matchingServices = servicesList.filter { it.id in serviceIds }
-                            Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .shadow(4.dp, RoundedCornerShape(20.dp)),
-                                colors = CardDefaults.cardColors(containerColor = Color.White),
-                                shape = RoundedCornerShape(20.dp),
-                                border = BorderStroke(1.dp, Color(0xFFE1EFFE))
-                            ) {
+                        val serviceIds = dept.serviceIdsText.split(",").map { it.trim() }
+                        val matchingServices = servicesList.filter { it.id in serviceIds }
+                        
+                        if (matchingServices.isNotEmpty()) {
+                            item {
+                                Card(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .shadow(4.dp, RoundedCornerShape(20.dp)),
+                                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                                    shape = RoundedCornerShape(20.dp),
+                                    border = BorderStroke(1.dp, Color(0xFFE1EFFE))
+                                ) {
                                 Column(modifier = Modifier.fillMaxWidth()) {
                                     // 1. Department Hero Image Banner with Gradient Overlay
                                     val firstService = matchingServices.firstOrNull()
@@ -3791,8 +3960,9 @@ fun PatientHomeScreen(
                                 }
                             }
                         }
+                        }
+                        }
                     }
-                }
                 } else {
                     // Grid services layout title
                     item {
@@ -9989,9 +10159,8 @@ fun NotificationsHistoryScreen(viewModel: ELmorsyViewModel) {
 }
 
 /**
- * Live OSM relative distance tracking overlay mapping in Real-Time. Synchronized with offset stream.
+ * Live Google Maps relative distance tracking overlay mapping in Real-Time. Synchronized with offset stream.
  */
-@SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun RealTrackingWebView(
     patientLat: Double,
@@ -10000,110 +10169,52 @@ fun RealTrackingWebView(
     lngOffset: Float,
     modifier: Modifier = Modifier
 ) {
-    var webViewRef by remember { mutableStateOf<WebView?>(null) }
-    
-    // Smooth factor simulation coordinates
-    val nurseLat = patientLat + (latOffset.toDouble() * 0.05) // Scale down offset to keep in realistic proximity radius
+    val nurseLat = patientLat + (latOffset.toDouble() * 0.05)
     val nurseLng = patientLng + (lngOffset.toDouble() * 0.05)
+    
+    val patientLocation = LatLng(patientLat, patientLng)
+    val nurseLocation = LatLng(nurseLat, nurseLng)
 
-    LaunchedEffect(latOffset, lngOffset) {
-        webViewRef?.let { webView ->
-            webView.evaluateJavascript("if (typeof updateNurseLocation === 'function') { updateNurseLocation($nurseLat, $nurseLng); }", null)
-        }
+    val cameraPositionState = rememberCameraPositionState {
+        position = CameraPosition.fromLatLngZoom(patientLocation, 14f)
     }
 
-    AndroidView(
-        factory = { ctx ->
-            WebView(ctx).apply {
-                settings.javaScriptEnabled = true
-                settings.domStorageEnabled = true
-                settings.useWideViewPort = true
-                settings.loadWithOverviewMode = true
+    LaunchedEffect(nurseLat, nurseLng) {
+        // Move camera to show both points nicely
+        val newPos = CameraPosition.builder()
+            .target(LatLng((patientLat + nurseLat) / 2, (patientLng + nurseLng) / 2))
+            .zoom(14f)
+            .build()
+        cameraPositionState.animate(CameraUpdateFactory.newCameraPosition(newPos))
+    }
 
-                webViewClient = WebViewClient()
-
-                val htmlContent = """
-                    <!DOCTYPE html>
-                    <html>
-                    <head>
-                        <meta charset="utf-8">
-                        <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-                        <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-                        <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-                        <style>
-                            body, html, #map { margin: 0; padding: 0; width: 100%; height: 100%; height: -webkit-fill-available; background: #EAF4FC; }
-                            .leaflet-control-attribution { display: none !important; }
-                        </style>
-                    </head>
-                    <body>
-                        <div id="map"></div>
-                        <script>
-                            var map = L.map('map', {
-                                zoomControl: false,
-                                attributionControl: false
-                            }).setView([$patientLat, $patientLng], 14);
-
-                            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                                maxZoom: 19
-                            }).addTo(map);
-
-                            // Patient icon
-                            var patientIcon = L.divIcon({
-                                html: '<div style="background-color: #10B981; width: 14px; height: 14px; border-radius: 50%; border: 3px solid white; box-shadow: 0 0 10px rgba(16,185,129,0.7);"></div>',
-                                className: 'custom-patient-icon',
-                                iconSize: [20, 20],
-                                iconAnchor: [10, 10]
-                            });
-                            L.marker([$patientLat, $patientLng], { icon: patientIcon }).addTo(map);
-
-                            // Nurse icon (Ambulance/Medical Car)
-                            var nurseIcon = L.divIcon({
-                                html: '<div style="background-color: white; border-radius: 50%; padding: 4px; border: 2px solid #0284C7; box-shadow: 0 0 12px rgba(2,132,199,0.8); display:flex; justify-content:center; align-items:center; width: 24px; height: 24px; animation: bounce 1.6s infinite;"><span style="font-size: 16px;">🚑</span></div>',
-                                className: 'custom-nurse-icon',
-                                iconSize: [32, 32],
-                                iconAnchor: [16, 16]
-                            });
-                            var nurseMarker = L.marker([$nurseLat, $nurseLng], { icon: nurseIcon }).addTo(map);
-
-                            // Connecting line
-                            var routeLine = L.polyline([[$nurseLat, $nurseLng], [$patientLat, $patientLng]], {
-                                color: '#0284C7',
-                                weight: 4.5,
-                                dashArray: '8, 8',
-                                opacity: 0.8
-                            }).addTo(map);
-
-                            // Bound calculation helper
-                            var bounds = L.latLngBounds([[$patientLat, $patientLng], [$nurseLat, $nurseLng]]);
-                            map.fitBounds(bounds.pad(0.35));
-
-                            function updateNurseLocation(lat, lng) {
-                                nurseMarker.setLatLng([lat, lng]);
-                                routeLine.setLatLngs([[lat, lng], [$patientLat, $patientLng]]);
-                                var newBounds = L.latLngBounds([[$patientLat, $patientLng], [lat, lng]]);
-                                map.fitBounds(newBounds.pad(0.35));
-                            }
-                        </script>
-                        <style>
-                            @keyframes bounce {
-                                0%, 100% { transform: translateY(0) scale(1); }
-                                50% { transform: translateY(-5px) scale(1.1); }
-                            }
-                            /* Smooth marker movement */
-                            .leaflet-marker-icon, .leaflet-marker-shadow {
-                                transition: transform 0.5s linear;
-                            }
-                        </style>
-                    </body>
-                    </html>
-                """.trimIndent()
-
-                loadDataWithBaseURL("https://openstreetmap.org", htmlContent, "text/html", "UTF-8", null)
-                webViewRef = this
-            }
-        },
-        modifier = modifier
-    )
+    GoogleMap(
+        modifier = modifier,
+        cameraPositionState = cameraPositionState,
+        uiSettings = MapUiSettings(
+            zoomControlsEnabled = false,
+            myLocationButtonEnabled = false,
+            mapToolbarEnabled = false
+        )
+    ) {
+        Marker(
+            state = MarkerState(position = patientLocation),
+            title = "المريض",
+            snippet = "موقعك الحالي"
+        )
+        
+        Marker(
+            state = MarkerState(position = nurseLocation),
+            title = "الممارس الصحي",
+            snippet = "جاري بالطريق إليك"
+        )
+        
+        Polyline(
+            points = listOf(nurseLocation, patientLocation),
+            color = MedicalBlue,
+            width = 10f
+        )
+    }
 }
 
 fun showBiometricPromptHelper(
@@ -10774,6 +10885,12 @@ fun AdminDashboardScreen(viewModel: ELmorsyViewModel) {
     var newDeptDesc by remember { mutableStateOf("") }
     var newDeptServiceIds by remember { mutableStateOf("") }
 
+    // Edit Department States
+    var showEditDepartment by remember { mutableStateOf<com.example.data.DepartmentEntity?>(null) }
+    var editDeptTitle by remember { mutableStateOf("") }
+    var editDeptDesc by remember { mutableStateOf("") }
+    var editDeptServiceIds by remember { mutableStateOf("") }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -11005,7 +11122,59 @@ fun AdminDashboardScreen(viewModel: ELmorsyViewModel) {
                                 }
                             }
                             Spacer(modifier = Modifier.height(16.dp))
+                            Text("الأقسام", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = if(isDark) Color.White else DarkNavy)
+                            Spacer(modifier = Modifier.height(8.dp))
                         }
+                        
+                        items(departmentsList) { dept ->
+                            Card(
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                                colors = CardDefaults.cardColors(containerColor = if(isDark) DarkCard else Color.White),
+                                border = BorderStroke(1.dp, if(isDark) Color(0xFF334155) else Color(0xFFE2E8F0)),
+                                shape = RoundedCornerShape(16.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(dept.title, fontWeight = FontWeight.Bold, color = if(isDark) Color.White else DarkNavy)
+                                        Text(dept.description, color = BodyGray, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Row {
+                                        IconButton(
+                                            onClick = {
+                                                editDeptTitle = dept.title
+                                                editDeptDesc = dept.description
+                                                editDeptServiceIds = dept.serviceIdsText
+                                                showEditDepartment = dept
+                                            },
+                                            modifier = Modifier.background(SoftBlueBg, CircleShape).size(36.dp)
+                                        ) {
+                                            Icon(Icons.Default.Edit, contentDescription = "تعديل", tint = MedicalBlue, modifier = Modifier.size(18.dp))
+                                        }
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        IconButton(
+                                            onClick = {
+                                                viewModel.deleteDepartment(dept)
+                                            },
+                                            modifier = Modifier.background(Color(0xFFFEF2F2), CircleShape).size(36.dp)
+                                        ) {
+                                            Icon(Icons.Default.DeleteOutline, contentDescription = "حذف", tint = Color.Red, modifier = Modifier.size(18.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        
+                        item {
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Text("الخدمات", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = if(isDark) Color.White else DarkNavy)
+                            Spacer(modifier = Modifier.height(8.dp))
+                        }
+                        
                         items(servicesList) { service ->
                             Card(
                                 modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
@@ -11312,6 +11481,55 @@ fun AdminDashboardScreen(viewModel: ELmorsyViewModel) {
             },
             dismissButton = {
                 TextButton(onClick = { showAddDepartment = false }) { Text("إلغاء الأمر", color = Color.Red) }
+            }
+        )
+    }
+
+    if (showEditDepartment != null) {
+        val deptId = showEditDepartment!!.id
+        AlertDialog(
+            onDismissRequest = { showEditDepartment = null },
+            containerColor = if (isDark) DarkCard else Color.White,
+            title = { Text("تعديل القسم", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    OutlinedTextField(
+                        value = editDeptTitle,
+                        onValueChange = { editDeptTitle = it },
+                        label = { Text("اسم القسم") },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    OutlinedTextField(
+                        value = editDeptDesc,
+                        onValueChange = { editDeptDesc = it },
+                        label = { Text("وصف القسم") },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    OutlinedTextField(
+                        value = editDeptServiceIds,
+                        onValueChange = { editDeptServiceIds = it },
+                        label = { Text("مُعرَّفات الخدمات (بالفاصلة , )") },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (editDeptTitle.isNotBlank()) {
+                            viewModel.updateDepartment(deptId, editDeptTitle, editDeptDesc, editDeptServiceIds)
+                            showEditDepartment = null
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MedicalGreen),
+                    shape = RoundedCornerShape(10.dp)
+                ) { Text("حفظ التعديلات") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEditDepartment = null }) { Text("إلغاء الأمر", color = Color.Red) }
             }
         )
     }

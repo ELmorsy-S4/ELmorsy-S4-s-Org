@@ -111,6 +111,45 @@ data class SupabaseProfile(
     @Json(name = "email") val email: String? = null
 )
 
+@JsonClass(generateAdapter = true)
+data class SupabaseNurseRequest(
+    @Json(name = "id") val id: String? = null,
+    @Json(name = "name") val name: String,
+    @Json(name = "phone") val phone: String,
+    @Json(name = "email") val email: String? = null,
+    @Json(name = "experience_years") val experienceYears: Int = 0,
+    @Json(name = "certificate") val certificate: String = "",
+    @Json(name = "hospital_affiliation") val hospitalAffiliation: String = "",
+    @Json(name = "gender") val gender: String = "MALE",
+    @Json(name = "home_district") val homeDistrict: String = "",
+    @Json(name = "status") val status: String = "PENDING",
+    @Json(name = "notes") val notes: String = "",
+    @Json(name = "created_at") val createdAt: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class DeveloperProfile(
+    @Json(name = "id") val id: Int? = null,
+    @Json(name = "name") val name: String,
+    @Json(name = "title") val title: String,
+    @Json(name = "message") val message: String,
+    @Json(name = "image_url") val imageUrl: String
+)
+
+@JsonClass(generateAdapter = true)
+data class AppSlider(
+    @Json(name = "id") val id: Int? = null,
+    @Json(name = "title") val title: String,
+    @Json(name = "description") val description: String,
+    @Json(name = "image_url") val imageUrl: String
+)
+
+@JsonClass(generateAdapter = true)
+data class SupabaseAppSetting(
+    @Json(name = "key") val key: String,
+    @Json(name = "value") val value: String
+)
+
 interface SupabaseApiService {
     @GET("rest/v1/departments")
     suspend fun getDepartments(
@@ -140,6 +179,13 @@ interface SupabaseApiService {
         @Body service: SupabaseMedicalService
     ): Response<ResponseBody>
 
+    @DELETE("rest/v1/services")
+    suspend fun deleteService(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") authHeader: String,
+        @Query("id") idFilter: String // e.g., "eq.service_id"
+    ): Response<ResponseBody>
+
     @GET("rest/v1/nurses")
     suspend fun getNurses(
         @Header("apikey") apiKey: String,
@@ -160,6 +206,28 @@ interface SupabaseApiService {
         @Header("Authorization") authHeader: String,
         @Query("id") idFilter: String,
         @Body updateData: Map<String, String>
+    ): Response<ResponseBody>
+
+    @DELETE("rest/v1/nurses")
+    suspend fun deleteNurse(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") authHeader: String,
+        @Query("id") idFilter: String
+    ): Response<ResponseBody>
+
+    @PATCH("rest/v1/departments")
+    suspend fun updateDepartment(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") authHeader: String,
+        @Query("id") idFilter: String,
+        @Body dept: SupabaseDepartment
+    ): Response<ResponseBody>
+
+    @DELETE("rest/v1/departments")
+    suspend fun deleteDepartment(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") authHeader: String,
+        @Query("id") idFilter: String
     ): Response<ResponseBody>
 
     @POST("rest/v1/bookings")
@@ -229,6 +297,83 @@ interface SupabaseApiService {
         @Header("Authorization") authHeader: String,
         @Query("email") emailFilter: String // e.g. "eq.admin@aistudio.com"
     ): Response<List<SupabaseAdmin>>
+
+    @PATCH("rest/v1/services")
+    suspend fun updateService(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") authHeader: String,
+        @Query("id") idFilter: String,
+        @Body serviceUpdate: Map<String, String>
+    ): Response<ResponseBody>
+
+    @GET("rest/v1/nurse_requests")
+    suspend fun getNurseRequests(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") authHeader: String,
+        @Query("status") statusFilter: String = "eq.PENDING",
+        @Query("select") select: String = "*",
+        @Query("order") order: String = "created_at.desc"
+    ): Response<List<SupabaseNurseRequest>>
+
+    @PATCH("rest/v1/nurse_requests")
+    suspend fun updateNurseRequest(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") authHeader: String,
+        @Query("id") idFilter: String,
+        @Body update: Map<String, String>
+    ): Response<ResponseBody>
+
+    @GET("rest/v1/app_settings")
+    suspend fun getSetting(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") authHeader: String,
+        @Query("key") keyFilter: String
+    ): Response<List<SupabaseAppSetting>>
+
+    @GET("rest/v1/app_settings")
+    suspend fun getAllSettings(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") authHeader: String,
+        @Query("select") select: String = "*"
+    ): Response<List<SupabaseAppSetting>>
+
+    @GET("rest/v1/developer_profile")
+    suspend fun getDeveloperProfile(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") authHeader: String,
+        @Query("select") select: String = "*"
+    ): Response<List<DeveloperProfile>>
+
+    @GET("rest/v1/app_sliders")
+    suspend fun getAppSliders(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") authHeader: String,
+        @Query("select") select: String = "*"
+    ): Response<List<AppSlider>>
+
+    @PATCH("rest/v1/app_settings")
+    suspend fun updateSetting(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") authHeader: String,
+        @Query("key") keyFilter: String,
+        @Body update: Map<String, String>
+    ): Response<ResponseBody>
+
+    @GET("rest/v1/bookings")
+    suspend fun getBookingsByStatus(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") authHeader: String,
+        @Query("status") statusFilter: String,
+        @Query("select") select: String = "*",
+        @Query("order") order: String = "timestamp.desc"
+    ): Response<List<SupabaseBooking>>
+
+    @GET("rest/v1/profiles")
+    suspend fun getAllProfiles(
+        @Header("apikey") apiKey: String,
+        @Header("Authorization") authHeader: String,
+        @Query("select") select: String = "*"
+    ): Response<List<SupabaseProfile>>
 }
 
 object SupabaseClient {
